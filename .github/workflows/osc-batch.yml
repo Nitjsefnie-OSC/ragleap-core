@@ -3,7 +3,7 @@
 # Jobs kept (verbatim, except the two sanctioned adaptations:
 # checkout pinned to ${{ inputs.target_ref }}, and the inserted
 # Provenance step):
-#   - core-tests
+#   - core-tests [test-run steps: Run core test suite / python -m pytest tests/ -v; Real Neo4j tenant graph integration tests / python -m pytest tests/test_tenant_graph_real.py -v]
 # DELIBERATELY EXCLUDED (loud):
 #   - compile-check: not in the keep list
 #   - docker-build-and-smoke-test: not in the keep list
@@ -13,18 +13,26 @@
 #   - ragleap-agents-tests: not in the keep list
 #   - ragleap-security-tests: not in the keep list
 #   - ragleap-memory-tests: not in the keep list
+#   - ragleap-optimizer-tests: not in the keep list
+#   - ragleap-flows-tests: not in the keep list
 #   - ragleap-graph-tests: not in the keep list
 #   - ragleap-voice-tests: not in the keep list
 #   - ragleap-voice-wheel-smoke: not in the keep list
 #   - ragleap-rag-java-tests: not in the keep list
 #   - ragleap-graph-java-tests: not in the keep list
 #   - ragleap-vectorstores-java-tests: not in the keep list
+#   - ragleap-graph-js-tests: not in the keep list
 #   - ragleap-vectorstores-tests: not in the keep list
 #   - helm-chart-lint: not in the keep list
 #   - terraform-validate: not in the keep list
 #   - slo-rules-test: not in the keep list
 #   - wheel-contents: not in the keep list
 #   - package-tests: not in the keep list
+#   - ragleap-physical-tests: not in the keep list
+#   - ragleap-video-wheel-smoke: not in the keep list
+#   - ragleap-video-tests: not in the keep list
+#   - ragleap-phone-wheel-smoke: not in the keep list
+#   - ragleap-phone-tests: not in the keep list
 
 name: OSC batch mutant probe
 
@@ -77,6 +85,12 @@ jobs:
         - 5432:5432
         options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s
           --health-retries 5
+      neo4j:
+        image: neo4j:5
+        env:
+          NEO4J_AUTH: neo4j/testpassword123
+        ports:
+        - 7687:7687
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
@@ -85,7 +99,7 @@ jobs:
       shell: bash
       run: |
         printf 'OSC_MUTANT_ID=%s\n' "$(printf '%s' "${{ matrix.mutant }}" | tr -c 'A-Za-z0-9._-' '-')" >> "$GITHUB_ENV"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.11'
     - name: Install psql client
@@ -103,6 +117,26 @@ jobs:
         DATABASE_URL: postgresql://ragleap:ragleap@localhost:5432/ragleap_core
       run: |
         python -m pytest tests/ -v
+      id: osc_test_run
+    - name: Wait for core Neo4j integration service
+      run: |
+        for i in {1..30}; do
+          if python -c "from neo4j import GraphDatabase; d = GraphDatabase.driver('bolt://localhost:7687', auth=('neo4j', 'testpassword123')); d.verify_connectivity(); d.close()" 2>/dev/null; then
+            echo "Neo4j is ready"
+            exit 0
+          fi
+          sleep 2
+        done
+        echo "Neo4j failed to become ready"
+        exit 1
+    - name: Real Neo4j tenant graph integration tests
+      env:
+        DATABASE_URL: postgresql://ragleap:ragleap@localhost:5432/ragleap_core
+        RAGLEAP_TEST_NEO4J_URI: bolt://localhost:7687
+        RAGLEAP_TEST_NEO4J_USER: neo4j
+        RAGLEAP_TEST_NEO4J_PASSWORD: testpassword123
+      run: python -m pytest tests/test_tenant_graph_real.py -v
+      id: osc_test_run_2
     - name: Docker file-grant tests
       env:
         DATABASE_URL: postgresql://ragleap:ragleap@localhost:5432/ragleap_core
@@ -111,15 +145,24 @@ jobs:
         docker pull python:3.11-slim
         python -m pytest tests/test_sandbox_files_docker.py -v
     - name: Mutant verdict (killed)
-      if: failure()
+      if: always() && (steps.osc_test_run.outcome == 'failure' || steps.osc_test_run_2.outcome
+        == 'failure')
       shell: bash
       run: |
         printf 'MUTANT %s: killed\n' "${{ matrix.mutant }}" | tee -a "$GITHUB_STEP_SUMMARY" "$GITHUB_WORKSPACE/osc-mutant-results.txt"
     - name: Mutant verdict (survived)
-      if: success()
+      if: success() && steps.osc_test_run.outcome == 'success' && steps.osc_test_run_2.outcome
+        == 'success'
       shell: bash
       run: |
         printf 'MUTANT %s: survived\n' "${{ matrix.mutant }}" | tee -a "$GITHUB_STEP_SUMMARY" "$GITHUB_WORKSPACE/osc-mutant-results.txt"
+    - name: Mutant verdict (error)
+      if: always() && steps.osc_test_run.outcome != 'failure' && steps.osc_test_run_2.outcome
+        != 'failure' && !(success() && steps.osc_test_run.outcome == 'success' &&
+        steps.osc_test_run_2.outcome == 'success')
+      shell: bash
+      run: |
+        printf 'MUTANT %s: error\n' "${{ matrix.mutant }}" | tee -a "$GITHUB_STEP_SUMMARY" "$GITHUB_WORKSPACE/osc-mutant-results.txt"
     - name: Upload mutant results
       if: always()
       uses: actions/upload-artifact@v4

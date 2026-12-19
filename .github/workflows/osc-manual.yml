@@ -11,20 +11,28 @@
 #   - ragleap-agents-tests
 #   - ragleap-security-tests
 #   - ragleap-memory-tests
+#   - ragleap-optimizer-tests
+#   - ragleap-flows-tests
 #   - ragleap-graph-tests
 #   - ragleap-voice-tests
 #   - ragleap-voice-wheel-smoke
 #   - ragleap-rag-java-tests
 #   - ragleap-graph-java-tests
 #   - ragleap-vectorstores-java-tests
+#   - ragleap-graph-js-tests
 #   - ragleap-vectorstores-tests
 #   - helm-chart-lint
 #   - terraform-validate
 #   - slo-rules-test
 #   - wheel-contents
 #   - package-tests
+#   - ragleap-physical-tests
+#   - ragleap-video-wheel-smoke
+#   - ragleap-video-tests
+#   - ragleap-phone-wheel-smoke
+#   - ragleap-phone-tests
 # DELIBERATELY EXCLUDED (loud):
-#   - docker-build-and-smoke-test: references repository secrets (secrets.GEMINI_API_KEY_CI)
+#   - docker-build-and-smoke-test: not in the keep list
 
 name: OSC manual CI
 
@@ -60,7 +68,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.11'
     - name: Compile check
@@ -79,6 +87,12 @@ jobs:
         - 5432:5432
         options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s
           --health-retries 5
+      neo4j:
+        image: neo4j:5
+        env:
+          NEO4J_AUTH: neo4j/testpassword123
+        ports:
+        - 7687:7687
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
@@ -94,7 +108,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.11'
     - name: Install psql client
@@ -112,6 +126,24 @@ jobs:
         DATABASE_URL: postgresql://ragleap:ragleap@localhost:5432/ragleap_core
       run: |
         python -m pytest tests/ -v
+    - name: Wait for core Neo4j integration service
+      run: |
+        for i in {1..30}; do
+          if python -c "from neo4j import GraphDatabase; d = GraphDatabase.driver('bolt://localhost:7687', auth=('neo4j', 'testpassword123')); d.verify_connectivity(); d.close()" 2>/dev/null; then
+            echo "Neo4j is ready"
+            exit 0
+          fi
+          sleep 2
+        done
+        echo "Neo4j failed to become ready"
+        exit 1
+    - name: Real Neo4j tenant graph integration tests
+      env:
+        DATABASE_URL: postgresql://ragleap:ragleap@localhost:5432/ragleap_core
+        RAGLEAP_TEST_NEO4J_URI: bolt://localhost:7687
+        RAGLEAP_TEST_NEO4J_USER: neo4j
+        RAGLEAP_TEST_NEO4J_PASSWORD: testpassword123
+      run: python -m pytest tests/test_tenant_graph_real.py -v
     - name: Docker file-grant tests
       env:
         DATABASE_URL: postgresql://ragleap:ragleap@localhost:5432/ragleap_core
@@ -147,7 +179,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.11'
     - name: Install ragleap-rag with test deps
@@ -171,6 +203,9 @@ jobs:
         - '3.10'
         - '3.11'
         - '3.12'
+        - '3.13'
+        - '3.14'
+        - '3.15'
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
@@ -186,7 +221,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install ragleap-tools with test deps
@@ -207,6 +242,9 @@ jobs:
         - '3.10'
         - '3.11'
         - '3.12'
+        - '3.13'
+        - '3.14'
+        - '3.15'
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
@@ -222,7 +260,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install ragleap-integrations with test deps
@@ -259,7 +297,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install ragleap-agents with test deps
@@ -294,7 +332,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install ragleap-security with test deps
@@ -302,9 +340,14 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install -e ".[test]"
-    - name: Run ragleap-security test suite
+    - name: Run ragleap-security test suite (without the crypto extra)
       working-directory: packages/ragleap-security
       run: |
+        python -m pytest tests/ -v
+    - name: Install the crypto extra and run the suite again
+      working-directory: packages/ragleap-security
+      run: |
+        pip install -e ".[crypto]"
         python -m pytest tests/ -v
   ragleap-memory-tests:
     runs-on: ubuntu-latest
@@ -329,7 +372,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install ragleap-memory with test deps (ragleap-security from this repo)
@@ -339,6 +382,76 @@ jobs:
         pip install -e ../ragleap-security -e ".[test]"
     - name: Run ragleap-memory test suite
       working-directory: packages/ragleap-memory
+      run: |
+        python -m pytest tests/ -v
+  ragleap-optimizer-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version:
+        - '3.10'
+        - '3.11'
+        - '3.12'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.target_ref }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      with:
+        python-version: ${{ matrix.python-version }}
+    - name: Install ragleap-optimizer with test deps (ragleap-security from this repo)
+      working-directory: packages/ragleap-optimizer
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ../ragleap-security -e ".[test]"
+    - name: Run ragleap-optimizer test suite
+      working-directory: packages/ragleap-optimizer
+      run: |
+        python -m pytest tests/ -v
+  ragleap-flows-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version:
+        - '3.10'
+        - '3.11'
+        - '3.12'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.target_ref }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      with:
+        python-version: ${{ matrix.python-version }}
+    - name: Install ragleap-flows with test deps
+      working-directory: packages/ragleap-flows
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[test]"
+    - name: Run ragleap-flows test suite
+      working-directory: packages/ragleap-flows
       run: |
         python -m pytest tests/ -v
   ragleap-graph-tests:
@@ -365,7 +478,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.11'
     - name: Install ragleap-graph with test deps
@@ -420,7 +533,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install ragleap-voice with test deps (core has no runtime deps)
@@ -449,7 +562,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.12'
     - name: Build the wheel
@@ -569,6 +682,37 @@ jobs:
     - name: Run ragleap-vectorstores Java test suite
       working-directory: java/ragleap-vectorstores
       run: mvn -B test
+  ragleap-graph-js-tests:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.target_ref }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: js/ragleap-graph/package-lock.json
+    - name: Install ragleap-graph JS dependencies
+      working-directory: js/ragleap-graph
+      run: npm ci
+    - name: Build ragleap-graph JS
+      working-directory: js/ragleap-graph
+      run: npm run build
+    - name: Run ragleap-graph JS test suite
+      working-directory: js/ragleap-graph
+      run: npm test
   ragleap-vectorstores-tests:
     runs-on: ubuntu-latest
     strategy:
@@ -605,7 +749,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install ragleap-vectorstores with test deps
@@ -637,7 +781,9 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310
+    - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e
+      with:
+        version: v4.3.3
     - uses: helm/chart-testing-action@720270857a28afd41e2426521a7801db09e9b510
     - name: Lint changed charts
       run: ct lint --config .github/ct.yaml
@@ -659,15 +805,27 @@ jobs:
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
     - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+      with:
+        terraform_version: 1.17.3
     - name: Validate kind-cluster module
       working-directory: packages/ragleap-terraform/modules/kind-cluster
       run: |
-        terraform init -backend=false
+        ok=0
+        for i in 1 2 3; do
+          terraform init -backend=false && ok=1 && break
+          echo "terraform init failed (try $i of 3), retrying in 20 s"; sleep 20
+        done
+        [ "$ok" = 1 ]
         terraform validate
     - name: Validate kind example
       working-directory: packages/ragleap-terraform/examples/kind
       run: |
-        terraform init -backend=false
+        ok=0
+        for i in 1 2 3; do
+          terraform init -backend=false && ok=1 && break
+          echo "terraform init failed (try $i of 3), retrying in 20 s"; sleep 20
+        done
+        [ "$ok" = 1 ]
         terraform validate
     - name: Check formatting
       working-directory: packages/ragleap-terraform
@@ -708,7 +866,7 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.12'
     - name: Wheels must contain their charts, modules and playbooks
@@ -724,6 +882,124 @@ jobs:
         - ragleap-terraform
         - ragleap-app-chart
         - ragleap-ansible
+        python-version:
+        - '3.10'
+        - '3.11'
+        - '3.12'
+        - '3.13'
+        - '3.14'
+        - '3.15'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.target_ref }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      with:
+        python-version: ${{ matrix.python-version }}
+    - name: Install and test
+      working-directory: packages/${{ matrix.package }}
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e . pytest
+        python -m pytest tests/ -v
+  ragleap-physical-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version:
+        - '3.10'
+        - '3.11'
+        - '3.12'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.target_ref }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      with:
+        python-version: ${{ matrix.python-version }}
+    - name: Install ragleap-physical with test deps
+      working-directory: packages/ragleap-physical
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[test,mujoco,interop]"
+    - name: Run ragleap-physical test suite
+      working-directory: packages/ragleap-physical
+      env:
+        CI: 'true'
+      run: |
+        python -m pytest -v
+  ragleap-video-wheel-smoke:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.target_ref }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      with:
+        python-version: '3.12'
+    - name: Build the wheel
+      working-directory: packages/ragleap-video
+      run: |
+        python -m pip install --upgrade pip
+        pip install "build==1.2.2"
+        python -m build --wheel
+    - name: Check wheel contents (module, no runtime dependencies)
+      working-directory: packages/ragleap-video
+      run: |
+        [ "$(ls dist/*.whl | wc -l)" = "1" ]
+        WHEEL=$(ls dist/*.whl)
+        python -m zipfile -l "$WHEEL" | grep -F "ragleap_video/__init__.py"
+        if unzip -p "$WHEEL" '*.dist-info/METADATA' | grep '^Requires-Dist:' | grep -v 'extra =='; then
+          echo "wheel declares runtime dependencies"
+          exit 1
+        fi
+    - name: Install the wheel in a clean environment and import it
+      run: |
+        WHEEL=$(ls packages/ragleap-video/dist/*.whl)
+        python -m venv /tmp/smoke-venv
+        /tmp/smoke-venv/bin/pip install "$WHEEL"
+        EXTRA=$(/tmp/smoke-venv/bin/pip list --format=freeze | grep -v -E '^(pip|setuptools|wheel|ragleap-video)==' || true)
+        [ -z "$EXTRA" ] || { echo "unexpected packages installed: $EXTRA"; exit 1; }
+        cd /tmp
+        /tmp/smoke-venv/bin/python -c "import ragleap_video; print(ragleap_video.__version__)"
+  ragleap-video-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
         python-version:
         - '3.10'
         - '3.12'
@@ -742,12 +1018,101 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: ${{ matrix.python-version }}
-    - name: Install and test
-      working-directory: packages/${{ matrix.package }}
+    - name: Install ragleap-video with test deps (core has no runtime deps)
+      working-directory: packages/ragleap-video
       run: |
         python -m pip install --upgrade pip
-        pip install -e . pytest
+        pip install -e ".[test]"
+    - name: Run ragleap-video test suite (fake generator only, no model, no network)
+      working-directory: packages/ragleap-video
+      run: |
+        python -m pytest tests/ -v -rP
+  ragleap-phone-wheel-smoke:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.target_ref }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      with:
+        python-version: '3.12'
+    - name: Build the wheel
+      working-directory: packages/ragleap-phone
+      run: |
+        python -m pip install --upgrade pip
+        pip install "build==1.2.2"
+        python -m build --wheel
+    - name: Check wheel contents (modules, no runtime dependencies)
+      working-directory: packages/ragleap-phone
+      run: |
+        [ "$(ls dist/*.whl | wc -l)" = "1" ]
+        WHEEL=$(ls dist/*.whl)
+        python -m zipfile -l "$WHEEL" | grep -F "ragleap_phone/__init__.py"
+        python -m zipfile -l "$WHEEL" | grep -F "ragleap_phone/udp.py"
+        if unzip -p "$WHEEL" '*.dist-info/METADATA' | grep '^Requires-Dist:' | grep -v 'extra =='; then
+          echo "wheel declares runtime dependencies"
+          exit 1
+        fi
+    - name: Install the wheel in a clean environment and import it
+      run: |
+        WHEEL=$(ls packages/ragleap-phone/dist/*.whl)
+        python -m venv /tmp/smoke-venv
+        /tmp/smoke-venv/bin/pip install "$WHEEL"
+        EXTRA=$(/tmp/smoke-venv/bin/pip list --format=freeze | grep -v -E '^(pip|setuptools|wheel|ragleap-phone)==' || true)
+        [ -z "$EXTRA" ] || { echo "unexpected packages installed: $EXTRA"; exit 1; }
+        cd /tmp
+        /tmp/smoke-venv/bin/python -c "import ragleap_phone; print(ragleap_phone.__version__)"
+  ragleap-phone-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version:
+        - '3.10'
+        - '3.12'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.target_ref }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      with:
+        python-version: ${{ matrix.python-version }}
+    - name: Install ragleap-phone with test deps (core has no runtime deps)
+      working-directory: packages/ragleap-phone
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[test]"
+    - name: Run ragleap-phone test suite (no calls, no network)
+      working-directory: packages/ragleap-phone
+      run: |
         python -m pytest tests/ -v
+    - name: Check the copied filters against ragleap-voice
+      working-directory: packages/ragleap-phone
+      run: |
+        pip install -e ../ragleap-voice
+        python -m pytest tests/test_resample.py -k matches_ragleap_voice -v | tee /tmp/crosscheck.txt
+        grep -q PASSED /tmp/crosscheck.txt
